@@ -8,6 +8,13 @@ const SERVER_PATHS: [&str; 2] = [
     "node_modules/diagnostic-languageserver/bin/diagnostic-languageserver",
 ];
 const PACKAGE_NAME: &str = "diagnostic-languageserver";
+
+#[derive(Default)]
+struct SwiftLintUserSettings {
+    strict: bool,
+    additional_parameters: Vec<String>,
+}
+
 struct SwiftLintExtension {
     did_find_server: bool,
 }
@@ -75,13 +82,29 @@ impl SwiftLintExtension {
     }
 
     fn default_initialization_options() -> serde_json::Value {
+        let settings = SwiftLintUserSettings::default();
+        Self::default_initialization_options_with_settings(&settings)
+    }
+
+    fn default_initialization_options_with_settings(
+        settings: &SwiftLintUserSettings,
+    ) -> serde_json::Value {
+        let mut args = vec!["lint".to_string(), "--quiet".to_string()];
+        if settings.strict {
+            args.push("--strict".to_string());
+        }
+        args.extend(settings.additional_parameters.clone());
+        args.push("--reporter".to_string());
+        args.push("json".to_string());
+        args.push("%filepath".to_string());
+
         serde_json::json!({
             "linters": {
                 "swiftlint": {
                     "command": "swiftlint",
                     "debounce": 100,
                     "sourceName": "swiftlint",
-                    "args": ["lint", "--quiet", "--reporter", "json", "%filepath"],
+                    "args": args,
                     "parseJson": {
                         "sourceName": "file",
                         "sourceNameFilter": true,
@@ -100,6 +123,34 @@ impl SwiftLintExtension {
                 "swift": "swiftlint"
             }
         })
+    }
+
+    fn user_settings_from_lsp_settings(
+        lsp_settings: &LspSettings,
+    ) -> SwiftLintUserSettings {
+        let mut settings = SwiftLintUserSettings::default();
+        let Some(raw_settings) = lsp_settings.settings.as_ref() else {
+            return settings;
+        };
+
+        if let Some(strict) = raw_settings.get("strict").and_then(|value| value.as_bool()) {
+            settings.strict = strict;
+        }
+
+        let params = raw_settings
+            .get("additionalParameters")
+            .or_else(|| raw_settings.get("additional_parameters"))
+            .and_then(|value| value.as_array())
+            .cloned()
+            .unwrap_or_default();
+
+        for item in params {
+            if let Some(parameter) = item.as_str() {
+                settings.additional_parameters.push(parameter.to_string());
+            }
+        }
+
+        settings
     }
 }
 
@@ -136,13 +187,18 @@ impl zed::Extension for SwiftLintExtension {
         language_server_id: &LanguageServerId,
         worktree: &zed::Worktree,
     ) -> Result<Option<serde_json::Value>> {
-        let maybe_user_opts = LspSettings::for_worktree(language_server_id.as_ref(), worktree)
-            .ok()
-            .and_then(|settings| settings.initialization_options);
+        let lsp_settings = LspSettings::for_worktree(language_server_id.as_ref(), worktree).ok();
+        let maybe_user_opts = lsp_settings
+            .as_ref()
+            .and_then(|settings| settings.initialization_options.clone());
 
-        let options = match maybe_user_opts {
-            Some(value) => value,
-            None => Self::default_initialization_options(),
+        let options = match (maybe_user_opts, lsp_settings.as_ref()) {
+            (Some(value), _) => value,
+            (None, Some(settings)) => {
+                let user_settings = Self::user_settings_from_lsp_settings(settings);
+                Self::default_initialization_options_with_settings(&user_settings)
+            }
+            (None, None) => Self::default_initialization_options(),
         };
 
         Ok(Some(options))

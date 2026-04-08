@@ -61,3 +61,27 @@ Override initialization options in `.zed/settings.json`:
   }
 }
 ```
+
+## Optional: `strict` and `additionalParameters`
+
+If you don't provide custom `initialization_options`, this extension can build
+the default SwiftLint command from `lsp.swiftlint.settings`:
+
+```json
+{
+  "lsp": {
+    "swiftlint": {
+      "settings": {
+        "strict": true,
+        "additionalParameters": ["--config", ".swiftlint-ci.yml"]
+      }
+    }
+  }
+}
+```
+
+This maps to:
+
+```bash
+swiftlint lint --quiet --strict --config .swiftlint-ci.yml --reporter json %filepath
+```
