@@ -1,20 +1,12 @@
-# zed-swiftlint
+# Zed SwiftLint
 
-SwiftLint diagnostics for Zed using `diagnostic-languageserver`.
+A [SwiftLint](https://github.com/realm/SwiftLint) extension for [Zed](https://zed.dev).
 
-## What this extension does
+It shows SwiftLint warnings and errors inline in Swift files.
 
-- Shows SwiftLint warnings/errors inline in Swift files.
-- Installs `diagnostic-languageserver` automatically via npm.
-- Uses `swiftlint lint --quiet --reporter json` for diagnostics.
+`swiftlint` installed and available in `PATH`.
 
-## Requirements
-
-- `swiftlint` must be installed and available in `PATH`.
-
-## Usage
-
-Install as a dev extension in Zed, then enable it for Swift:
+Install this extension (or install as dev extension), then enable it for Swift:
 
 ```json
 {
@@ -26,46 +18,9 @@ Install as a dev extension in Zed, then enable it for Swift:
 }
 ```
 
-## Optional: custom SwiftLint command/options
+## Optional Settings
 
-Override initialization options in `.zed/settings.json`:
-
-```json
-{
-  "lsp": {
-    "swiftlint": {
-      "initialization_options": {
-        "linters": {
-          "swiftlint": {
-            "command": "swiftlint",
-            "args": ["lint", "--quiet", "--strict", "--reporter", "json", "%filepath"],
-            "parseJson": {
-              "sourceName": "file",
-              "sourceNameFilter": true,
-              "line": "line",
-              "column": "character",
-              "security": "severity",
-              "message": "${reason} (${rule_id})"
-            },
-            "securities": {
-              "Error": "error",
-              "Warning": "warning"
-            }
-          }
-        },
-        "filetypes": {
-          "swift": "swiftlint"
-        }
-      }
-    }
-  }
-}
-```
-
-## Optional: `strict` and `additionalParameters`
-
-If you don't provide custom `initialization_options`, this extension can build
-the default SwiftLint command from `lsp.swiftlint.settings`:
+Pass additional parameters to `swiftlint`:
 
 ```json
 {
@@ -80,8 +35,6 @@ the default SwiftLint command from `lsp.swiftlint.settings`:
 }
 ```
 
-This maps to:
+## Development
 
-```bash
-swiftlint lint --quiet --strict --config .swiftlint-ci.yml --reporter json %filepath
-```
+To develop this extension, see [Developing Extensions](https://zed.dev/docs/extensions/developing-extensions).
