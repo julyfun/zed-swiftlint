@@ -3,6 +3,7 @@
 A [SwiftLint](https://github.com/realm/SwiftLint) extension for [Zed](https://zed.dev).
 
 It shows SwiftLint warnings and errors inline in Swift files.
+Diagnostics refresh on open, edit (debounced), and save.
 
 `swiftlint` installed and available in `PATH`.
 
@@ -20,7 +21,7 @@ Install this extension (or install as dev extension), then enable it for Swift:
 
 ## Optional Settings
 
-Pass additional parameters to `swiftlint`:
+Configure strict mode and extra SwiftLint parameters:
 
 ```json
 {

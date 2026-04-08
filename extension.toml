@@ -1,7 +1,7 @@
 id = "swiftlint"
 name = "SwiftLint"
 description = "SwiftLint diagnostics for Swift in Zed via diagnostic-languageserver."
-version = "0.1.1"
+version = "0.2.0"
 schema_version = 1
 authors = ["julyfun"]
 repository = "https://github.com/julyfun/zed-swiftlint"

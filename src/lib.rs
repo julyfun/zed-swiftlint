@@ -3,82 +3,33 @@ use std::{env, fs};
 use zed::LanguageServerId;
 use zed_extension_api::{self as zed, settings::LspSettings, serde_json, Result};
 
-const SERVER_PATHS: [&str; 2] = [
-    "node_modules/diagnostic-languageserver/bin/index.js",
-    "node_modules/diagnostic-languageserver/bin/diagnostic-languageserver",
-];
-const PACKAGE_NAME: &str = "diagnostic-languageserver";
+const SERVER_BUNDLE_PATH: &str = "swiftlint-lsp.generated.js";
+const SERVER_BUNDLE_SOURCE: &str = include_str!("../server/swiftlint-lsp.js");
 
-#[derive(Default)]
 struct SwiftLintUserSettings {
     strict: bool,
     additional_parameters: Vec<String>,
 }
 
-struct SwiftLintExtension {
-    did_find_server: bool,
+impl Default for SwiftLintUserSettings {
+    fn default() -> Self {
+        Self {
+            strict: false,
+            additional_parameters: Vec::new(),
+        }
+    }
 }
 
+struct SwiftLintExtension {}
+
 impl SwiftLintExtension {
-    fn server_exists(&self) -> bool {
-        self.resolved_server_path().is_some()
-    }
-
-    fn resolved_server_path(&self) -> Option<String> {
-        for path in SERVER_PATHS {
-            if fs::metadata(path).is_ok_and(|stat| stat.is_file()) {
-                return Some(path.to_string());
-            }
-        }
-        None
-    }
-
-    fn server_script_path(&mut self, language_server_id: &LanguageServerId) -> Result<String> {
-        let server_exists = self.server_exists();
-        if self.did_find_server && server_exists {
-            return self
-                .resolved_server_path()
-                .ok_or_else(|| "server path disappeared unexpectedly".to_string().into());
-        }
-
-        zed::set_language_server_installation_status(
-            language_server_id,
-            &zed::LanguageServerInstallationStatus::CheckingForUpdate,
-        );
-
-        let version = zed::npm_package_latest_version(PACKAGE_NAME)?;
-        if !server_exists
-            || zed::npm_package_installed_version(PACKAGE_NAME)?.as_ref() != Some(&version)
-        {
-            zed::set_language_server_installation_status(
-                language_server_id,
-                &zed::LanguageServerInstallationStatus::Downloading,
-            );
-            let result = zed::npm_install_package(PACKAGE_NAME, &version);
-            match result {
-                Ok(()) => {
-                    if !self.server_exists() {
-                        Err(format!(
-                            "installed package '{PACKAGE_NAME}' did not contain expected paths: {}",
-                            SERVER_PATHS.join(", ")
-                        ))?;
-                    }
-                }
-                Err(error) => {
-                    if !self.server_exists() {
-                        Err(error)?;
-                    }
-                }
-            }
-        }
-
-        self.did_find_server = true;
-        self.resolved_server_path().ok_or_else(|| {
-            format!(
-                "installed package '{PACKAGE_NAME}' but no known executable entry was found"
-            )
-            .into()
-        })
+    fn server_script_path(&self) -> Result<String> {
+        let cwd = env::current_dir()
+            .map_err(|err| format!("failed to resolve current directory: {err}"))?;
+        let script_path = cwd.join(SERVER_BUNDLE_PATH);
+        fs::write(&script_path, SERVER_BUNDLE_SOURCE)
+            .map_err(|err| format!("failed to write bundled language server script: {err}"))?;
+        Ok(script_path.to_string_lossy().to_string())
     }
 
     fn default_initialization_options() -> serde_json::Value {
@@ -89,38 +40,10 @@ impl SwiftLintExtension {
     fn default_initialization_options_with_settings(
         settings: &SwiftLintUserSettings,
     ) -> serde_json::Value {
-        let mut args = vec!["lint".to_string(), "--quiet".to_string()];
-        if settings.strict {
-            args.push("--strict".to_string());
-        }
-        args.extend(settings.additional_parameters.clone());
-        args.push("--reporter".to_string());
-        args.push("json".to_string());
-        args.push("%filepath".to_string());
-
         serde_json::json!({
-            "linters": {
-                "swiftlint": {
-                    "command": "swiftlint",
-                    "debounce": 100,
-                    "sourceName": "swiftlint",
-                    "args": args,
-                    "parseJson": {
-                        "sourceName": "file",
-                        "sourceNameFilter": true,
-                        "line": "line",
-                        "column": "character",
-                        "security": "severity",
-                        "message": "${reason} (${rule_id})"
-                    },
-                    "securities": {
-                        "Error": "error",
-                        "Warning": "warning"
-                    }
-                }
-            },
-            "filetypes": {
-                "swift": "swiftlint"
+            "swiftlint": {
+                "strict": settings.strict,
+                "additionalParameters": settings.additional_parameters
             }
         })
     }
@@ -156,26 +79,20 @@ impl SwiftLintExtension {
 
 impl zed::Extension for SwiftLintExtension {
     fn new() -> Self {
-        Self {
-            did_find_server: false,
-        }
+        Self {}
     }
 
     fn language_server_command(
         &mut self,
-        language_server_id: &LanguageServerId,
+        _language_server_id: &LanguageServerId,
         _worktree: &zed::Worktree,
     ) -> Result<zed::Command> {
-        let server_path = self.server_script_path(language_server_id)?;
+        let server_path = self.server_script_path()?;
 
         Ok(zed::Command {
             command: zed::node_binary_path()?,
             args: vec![
-                env::current_dir()
-                    .map_err(|err| format!("failed to resolve current directory: {err}"))?
-                    .join(server_path)
-                    .to_string_lossy()
-                    .to_string(),
+                server_path,
                 "--stdio".to_string(),
             ],
             env: Default::default(),
