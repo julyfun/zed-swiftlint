@@ -155,6 +155,12 @@ function scheduleLint(document, delayMs = 250) {
   pendingLintTimers.set(document.uri, timer);
 }
 
+function relintAllDocuments() {
+  for (const document of documents.values()) {
+    scheduleLint(document, 0);
+  }
+}
+
 function onNotification(method, params) {
   if (method === "textDocument/didOpen") {
     const doc = params.textDocument;
@@ -215,6 +221,12 @@ function onNotification(method, params) {
       pendingLintTimers.delete(uri);
     }
     publishDiagnostics(uri, []);
+    return;
+  }
+
+  if (method === "workspace/didChangeConfiguration") {
+    parseInitOptions((params && params.settings) || {});
+    relintAllDocuments();
     return;
   }
 

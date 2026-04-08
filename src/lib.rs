@@ -120,6 +120,21 @@ impl zed::Extension for SwiftLintExtension {
 
         Ok(Some(options))
     }
+
+    fn language_server_workspace_configuration(
+        &mut self,
+        language_server_id: &LanguageServerId,
+        worktree: &zed::Worktree,
+    ) -> Result<Option<serde_json::Value>> {
+        let lsp_settings = LspSettings::for_worktree(language_server_id.as_ref(), worktree).ok();
+        let settings = match lsp_settings.as_ref() {
+            Some(s) => Self::user_settings_from_lsp_settings(s),
+            None => SwiftLintUserSettings::default(),
+        };
+        Ok(Some(Self::default_initialization_options_with_settings(
+            &settings,
+        )))
+    }
 }
 
 zed::register_extension!(SwiftLintExtension);
